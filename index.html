@@ -6,12 +6,15 @@
   <title>Airy Breath Test</title>
   <style>
     :root{
-      --bg: #cfe7ff;               /* airy pale blue */
-      --bg2:#e9f4ff;
-      --ring: rgba(255,255,255,.92);
-      --ringSoft: rgba(255,255,255,.55);
-      --dot: rgba(255,255,255,.98);
-      --dotShadow: rgba(0,0,0,.12);
+      /* More blue so the white ring stands out */
+      --bgTop: #d6efff;
+      --bgBottom: #a9d6ff;
+
+      --ring: rgba(255,255,255,.95);
+      --ringSoft: rgba(255,255,255,.60);
+
+      --outline: rgba(0,0,0,.55);
+
       --btn: rgba(0,0,0,.20);
       --btnText: rgba(255,255,255,.95);
     }
@@ -24,12 +27,12 @@
       font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
       overflow:hidden;
       background:
-        radial-gradient(1200px 900px at 30% 20%, rgba(255,255,255,.55), transparent 55%),
-        radial-gradient(900px 700px at 70% 75%, rgba(255,255,255,.40), transparent 60%),
-        linear-gradient(180deg, var(--bg2), var(--bg));
+        radial-gradient(1200px 900px at 25% 15%, rgba(255,255,255,.55), transparent 55%),
+        radial-gradient(900px 700px at 75% 80%, rgba(255,255,255,.35), transparent 60%),
+        linear-gradient(180deg, var(--bgTop), var(--bgBottom));
     }
 
-    /* Give space for TikTok UI on right + bottom */
+    /* Leave space for TikTok UI (right + bottom) */
     .stage{
       min-height:100svh;
       display:grid;
@@ -52,11 +55,7 @@
       filter: drop-shadow(0 20px 45px rgba(0,0,0,.08));
     }
 
-    svg{
-      width:100%;
-      height:100%;
-      display:block;
-    }
+    svg{ width:100%; height:100%; display:block; }
 
     .center{
       position:absolute;
@@ -74,8 +73,6 @@
       letter-spacing: .8px;
       text-transform: uppercase;
       color: #ffffff;
-
-      /* black outline for readability */
       text-shadow:
         -2px -2px 0 rgba(0,0,0,.55),
          2px -2px 0 rgba(0,0,0,.55),
@@ -122,7 +119,7 @@
     }
     button.secondary{
       background: rgba(255,255,255,.35);
-      color: rgba(0,0,0,.70);
+      color: rgba(0,0,0,.75);
       min-width: 120px;
     }
     button:disabled{ opacity:.55; cursor:not-allowed; }
@@ -155,7 +152,6 @@
 <body>
   <div class="stage" id="stage">
     <div class="dial" id="dial">
-      <!-- SVG ring + moving dot -->
       <svg viewBox="0 0 200 200" aria-hidden="true">
         <!-- Ring -->
         <circle cx="100" cy="100" r="78"
@@ -168,19 +164,26 @@
                 stroke-width="10"
                 opacity=".55" />
 
-        <!-- Empty circle marker (target after inhale) -->
+        <!-- Hold-start marker at 12 o'clock (empty circle with black outline) -->
         <circle id="target"
-                cx="0" cy="0" r="7"
+                cx="100" cy="22" r="7"
                 fill="transparent"
                 stroke="var(--ring)"
                 stroke-width="4"
+                opacity=".98" />
+        <circle id="targetOutline"
+                cx="100" cy="22" r="7"
+                fill="transparent"
+                stroke="var(--outline)"
+                stroke-width="1.4"
                 opacity=".95" />
 
-        <!-- Moving dot -->
+        <!-- Moving dot (white with thin black outline) -->
         <circle id="dot"
                 cx="100" cy="22" r="7"
-                fill="var(--dot)" />
-
+                fill="var(--ring)"
+                stroke="var(--outline)"
+                stroke-width="1.6" />
       </svg>
 
       <div class="center">
@@ -202,29 +205,30 @@
   const label = document.getElementById('label');
 
   const dot = document.getElementById('dot');
-  const target = document.getElementById('target');
 
   const startBtn = document.getElementById('startBtn');
   const resetBtn = document.getElementById('resetBtn');
 
   const confettiLayer = document.getElementById('confettiLayer');
 
-  // Geometry (SVG coords)
+  // Geometry
   const CX = 100, CY = 100, R = 78;
 
   // Timing
-  const PRESTART_MS  = 1000;  // hide controls then wait 1s
-  const COUNTDOWN_MS = 3000;  // 3..2..1
-  const INHALE_MS    = 3000;  // move from top to target
-  const HOLD_MS      = 60000; // full lap back to top
-  const TOTAL_MS     = PRESTART_MS + COUNTDOWN_MS + INHALE_MS + HOLD_MS;
+  const PRESTART_MS  = 1000;
+  const COUNTDOWN_MS = 3000;
+  const INHALE_MS    = 3000;  // dot moves to just-before top marker
+  const HOLD_MS      = 60000;
 
-  // Angles (degrees): start at top = -90
-  const START_ANG = -90;
+  // Angles (degrees). Top = -90.
+  const TOP_ANG = -90;
 
-  // Put the “empty circle” a little clockwise from top (like your inspo)
-  // Example: ~35 degrees clockwise from top.
-  const TARGET_ANG = START_ANG + 35;
+  // The target marker is exactly at 12 o'clock.
+  const TARGET_ANG = TOP_ANG;
+
+  // Dot should start inhale a bit BEFORE 12 o'clock (counterclockwise),
+  // then move clockwise to 12 o'clock over inhale.
+  const INHALE_START_ANG = TOP_ANG - 30; // start 30° before top
 
   let running = false;
   let raf = null;
@@ -239,14 +243,6 @@
     const y = CY + R * Math.sin(a);
     dot.setAttribute('cx', x.toFixed(2));
     dot.setAttribute('cy', y.toFixed(2));
-  }
-
-  function setTarget(){
-    const a = degToRad(TARGET_ANG);
-    const x = CX + R * Math.cos(a);
-    const y = CY + R * Math.sin(a);
-    target.setAttribute('cx', x.toFixed(2));
-    target.setAttribute('cy', y.toFixed(2));
   }
 
   function clearConfetti(){
@@ -280,7 +276,8 @@
     stage.classList.remove('running');
     startBtn.disabled = false;
     clearConfetti();
-    setDotAtAngle(START_ANG);
+    // Put dot at inhale start position (slightly before top)
+    setDotAtAngle(INHALE_START_ANG);
   }
 
   function runLoop(now){
@@ -288,57 +285,54 @@
 
     const elapsed = now - startMs;
 
-    // Phase 0: prestart delay (controls already hidden)
+    // Prestart
     if(elapsed < PRESTART_MS){
       label.textContent = "Ready";
-      setDotAtAngle(START_ANG);
+      setDotAtAngle(INHALE_START_ANG);
       raf = requestAnimationFrame(runLoop);
       return;
     }
 
     const t0 = elapsed - PRESTART_MS;
 
-    // Phase 1: countdown
+    // Countdown
     if(t0 < COUNTDOWN_MS){
       const sec = Math.floor(t0 / 1000);
-      const n = 3 - sec; // 3,2,1
+      const n = 3 - sec;
       label.textContent = String(n);
-      setDotAtAngle(START_ANG);
+      setDotAtAngle(INHALE_START_ANG);
       raf = requestAnimationFrame(runLoop);
       return;
     }
 
     const t1 = t0 - COUNTDOWN_MS;
 
-    // Phase 2: inhale — move from top to target in 3s
+    // Inhale: move to top marker
     if(t1 < INHALE_MS){
       const u = t1 / INHALE_MS;
       const eased = easeInOut(u);
-      const ang = START_ANG + (TARGET_ANG - START_ANG) * eased;
+      const ang = INHALE_START_ANG + (TARGET_ANG - INHALE_START_ANG) * eased;
       label.textContent = "Inhale 🫁";
       setDotAtAngle(ang);
       raf = requestAnimationFrame(runLoop);
       return;
     }
 
-    // Phase 3: hold — full circle back to top in 60s
+    // Hold: one full clockwise lap starting at 12 o'clock, ending back at 12 o'clock
     const holdElapsed = t1 - INHALE_MS;
     const v = Math.min(holdElapsed / HOLD_MS, 1);
     const eased = easeInOut(v);
 
-    // Travel from target angle to target angle + 360 (one full lap), ends back at top.
     const ang = TARGET_ANG + 360 * eased;
-
     label.textContent = "Hold 🫁";
     setDotAtAngle(ang);
 
     if(v >= 1){
       running = false;
       label.textContent = "CONGRATS 🎉";
-      setDotAtAngle(START_ANG); // snap to exact top
+      setDotAtAngle(TARGET_ANG);
       popConfetti();
 
-      // show controls 1s after finish
       setTimeout(() => {
         controls.classList.remove('hidden');
         stage.classList.remove('running');
@@ -368,7 +362,6 @@
   startBtn.addEventListener('click', start);
   resetBtn.addEventListener('click', reset);
 
-  setTarget();
   reset();
 </script>
 </body>
