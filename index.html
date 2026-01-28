@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Airy Breath Test</title>
+  <style>
+    :root{
+      --bg: #cfe7ff;               /* airy pale blue */
+      --bg2:#e9f4ff;
+      --ring: rgba(255,255,255,.92);
+      --ringSoft: rgba(255,255,255,.55);
+      --dot: rgba(255,255,255,.98);
+      --dotShadow: rgba(0,0,0,.12);
+      --btn: rgba(0,0,0,.20);
+      --btnText: rgba(255,255,255,.95);
+    }
+
+    *{ box-sizing:border-box; }
+
+    body{
+      margin:0;
+      min-height:100svh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      overflow:hidden;
+      background:
+        radial-gradient(1200px 900px at 30% 20%, rgba(255,255,255,.55), transparent 55%),
+        radial-gradient(900px 700px at 70% 75%, rgba(255,255,255,.40), transparent 60%),
+        linear-gradient(180deg, var(--bg2), var(--bg));
+    }
+
+    /* Give space for TikTok UI on right + bottom */
+    .stage{
+      min-height:100svh;
+      display:grid;
+      place-items:center;
+      padding-right: 92px;
+      padding-bottom: 110px;
+      transition: padding 240ms ease;
+    }
+    .stage.running{
+      padding-bottom: 56px;
+      padding-right: 92px;
+    }
+
+    .dial{
+      width: min(82vmin, 86vw);
+      aspect-ratio:1/1;
+      position:relative;
+      display:grid;
+      place-items:center;
+      filter: drop-shadow(0 20px 45px rgba(0,0,0,.08));
+    }
+
+    svg{
+      width:100%;
+      height:100%;
+      display:block;
+    }
+
+    .center{
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      text-align:center;
+      padding: 24px;
+      pointer-events:none;
+    }
+
+    .label{
+      font-size: clamp(44px, 6.8vmin, 68px);
+      font-weight: 1000;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      color: #ffffff;
+
+      /* black outline for readability */
+      text-shadow:
+        -2px -2px 0 rgba(0,0,0,.55),
+         2px -2px 0 rgba(0,0,0,.55),
+        -2px  2px 0 rgba(0,0,0,.55),
+         2px  2px 0 rgba(0,0,0,.55),
+         0px  3px 0 rgba(0,0,0,.55),
+         0px -3px 0 rgba(0,0,0,.55),
+         3px  0px 0 rgba(0,0,0,.55),
+        -3px  0px 0 rgba(0,0,0,.55);
+    }
+
+    /* Controls */
+    .controls{
+      position:fixed;
+      left:0; right:0;
+      bottom: 10px;
+      padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 8px);
+      display:flex;
+      justify-content:center;
+      gap:12px;
+      transition: transform 240ms ease, opacity 240ms ease;
+      transform: translateY(0);
+      opacity: 1;
+      z-index: 5;
+    }
+    .controls.hidden{
+      transform: translateY(120%);
+      opacity: 0;
+      pointer-events:none;
+    }
+
+    button{
+      border:0;
+      border-radius: 16px;
+      padding: 14px 18px;
+      font-weight: 950;
+      font-size: 16px;
+      cursor:pointer;
+      background: var(--btn);
+      color: var(--btnText);
+      backdrop-filter: blur(8px);
+      min-width: 150px;
+      box-shadow: 0 12px 26px rgba(0,0,0,.10);
+    }
+    button.secondary{
+      background: rgba(255,255,255,.35);
+      color: rgba(0,0,0,.70);
+      min-width: 120px;
+    }
+    button:disabled{ opacity:.55; cursor:not-allowed; }
+
+    /* Confetti overlay */
+    .confettiLayer{
+      position:fixed;
+      inset:0;
+      pointer-events:none;
+      overflow:hidden;
+      z-index: 10;
+      display:none;
+    }
+    .confettiLayer.show{ display:block; }
+    .confetti{
+      position:absolute;
+      top:-12px;
+      width:10px;
+      height:16px;
+      border-radius: 3px;
+      opacity: .95;
+      animation: fall 1200ms linear forwards;
+    }
+    @keyframes fall{
+      to{ transform: translateY(110vh) rotate(540deg); }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="stage" id="stage">
+    <div class="dial" id="dial">
+      <!-- SVG ring + moving dot -->
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <!-- Ring -->
+        <circle cx="100" cy="100" r="78"
+                fill="none"
+                stroke="var(--ringSoft)"
+                stroke-width="10" />
+        <circle cx="100" cy="100" r="78"
+                fill="none"
+                stroke="var(--ring)"
+                stroke-width="10"
+                opacity=".55" />
+
+        <!-- Empty circle marker (target after inhale) -->
+        <circle id="target"
+                cx="0" cy="0" r="7"
+                fill="transparent"
+                stroke="var(--ring)"
+                stroke-width="4"
+                opacity=".95" />
+
+        <!-- Moving dot -->
+        <circle id="dot"
+                cx="100" cy="22" r="7"
+                fill="var(--dot)" />
+
+      </svg>
+
+      <div class="center">
+        <div class="label" id="label">Ready</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" id="controls">
+    <button id="startBtn">Start</button>
+    <button class="secondary" id="resetBtn">Reset</button>
+  </div>
+
+  <div class="confettiLayer" id="confettiLayer" aria-hidden="true"></div>
+
+<script>
+  const stage = document.getElementById('stage');
+  const controls = document.getElementById('controls');
+  const label = document.getElementById('label');
+
+  const dot = document.getElementById('dot');
+  const target = document.getElementById('target');
+
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  const confettiLayer = document.getElementById('confettiLayer');
+
+  // Geometry (SVG coords)
+  const CX = 100, CY = 100, R = 78;
+
+  // Timing
+  const PRESTART_MS  = 1000;  // hide controls then wait 1s
+  const COUNTDOWN_MS = 3000;  // 3..2..1
+  const INHALE_MS    = 3000;  // move from top to target
+  const HOLD_MS      = 60000; // full lap back to top
+  const TOTAL_MS     = PRESTART_MS + COUNTDOWN_MS + INHALE_MS + HOLD_MS;
+
+  // Angles (degrees): start at top = -90
+  const START_ANG = -90;
+
+  // Put the “empty circle” a little clockwise from top (like your inspo)
+  // Example: ~35 degrees clockwise from top.
+  const TARGET_ANG = START_ANG + 35;
+
+  let running = false;
+  let raf = null;
+  let startMs = 0;
+
+  function degToRad(d){ return d * Math.PI / 180; }
+  function easeInOut(u){ return 0.5 - 0.5 * Math.cos(Math.PI * u); }
+
+  function setDotAtAngle(deg){
+    const a = degToRad(deg);
+    const x = CX + R * Math.cos(a);
+    const y = CY + R * Math.sin(a);
+    dot.setAttribute('cx', x.toFixed(2));
+    dot.setAttribute('cy', y.toFixed(2));
+  }
+
+  function setTarget(){
+    const a = degToRad(TARGET_ANG);
+    const x = CX + R * Math.cos(a);
+    const y = CY + R * Math.sin(a);
+    target.setAttribute('cx', x.toFixed(2));
+    target.setAttribute('cy', y.toFixed(2));
+  }
+
+  function clearConfetti(){
+    confettiLayer.classList.remove('show');
+    confettiLayer.innerHTML = "";
+  }
+  function popConfetti(){
+    clearConfetti();
+    confettiLayer.classList.add('show');
+    const pieces = 80;
+    for(let i=0;i<pieces;i++){
+      const d = document.createElement('div');
+      d.className = 'confetti';
+      const hue = Math.floor(Math.random()*360);
+      d.style.background = `hsl(${hue} 95% 55%)`;
+      d.style.left = (Math.random()*100) + 'vw';
+      d.style.animationDelay = (Math.random()*180) + 'ms';
+      d.style.animationDuration = (950 + Math.random()*600) + 'ms';
+      d.style.width = (8 + Math.random()*6) + 'px';
+      d.style.height = (12 + Math.random()*10) + 'px';
+      confettiLayer.appendChild(d);
+    }
+    setTimeout(clearConfetti, 1800);
+  }
+
+  function reset(){
+    running = false;
+    cancelAnimationFrame(raf);
+    label.textContent = "Ready";
+    controls.classList.remove('hidden');
+    stage.classList.remove('running');
+    startBtn.disabled = false;
+    clearConfetti();
+    setDotAtAngle(START_ANG);
+  }
+
+  function runLoop(now){
+    if(!running) return;
+
+    const elapsed = now - startMs;
+
+    // Phase 0: prestart delay (controls already hidden)
+    if(elapsed < PRESTART_MS){
+      label.textContent = "Ready";
+      setDotAtAngle(START_ANG);
+      raf = requestAnimationFrame(runLoop);
+      return;
+    }
+
+    const t0 = elapsed - PRESTART_MS;
+
+    // Phase 1: countdown
+    if(t0 < COUNTDOWN_MS){
+      const sec = Math.floor(t0 / 1000);
+      const n = 3 - sec; // 3,2,1
+      label.textContent = String(n);
+      setDotAtAngle(START_ANG);
+      raf = requestAnimationFrame(runLoop);
+      return;
+    }
+
+    const t1 = t0 - COUNTDOWN_MS;
+
+    // Phase 2: inhale — move from top to target in 3s
+    if(t1 < INHALE_MS){
+      const u = t1 / INHALE_MS;
+      const eased = easeInOut(u);
+      const ang = START_ANG + (TARGET_ANG - START_ANG) * eased;
+      label.textContent = "Inhale 🫁";
+      setDotAtAngle(ang);
+      raf = requestAnimationFrame(runLoop);
+      return;
+    }
+
+    // Phase 3: hold — full circle back to top in 60s
+    const holdElapsed = t1 - INHALE_MS;
+    const v = Math.min(holdElapsed / HOLD_MS, 1);
+    const eased = easeInOut(v);
+
+    // Travel from target angle to target angle + 360 (one full lap), ends back at top.
+    const ang = TARGET_ANG + 360 * eased;
+
+    label.textContent = "Hold 🫁";
+    setDotAtAngle(ang);
+
+    if(v >= 1){
+      running = false;
+      label.textContent = "CONGRATS 🎉";
+      setDotAtAngle(START_ANG); // snap to exact top
+      popConfetti();
+
+      // show controls 1s after finish
+      setTimeout(() => {
+        controls.classList.remove('hidden');
+        stage.classList.remove('running');
+        startBtn.disabled = false;
+      }, 1000);
+
+      return;
+    }
+
+    raf = requestAnimationFrame(runLoop);
+  }
+
+  function start(){
+    if(running) return;
+
+    clearConfetti();
+    running = true;
+    startBtn.disabled = true;
+
+    controls.classList.add('hidden');
+    stage.classList.add('running');
+
+    startMs = performance.now();
+    raf = requestAnimationFrame(runLoop);
+  }
+
+  startBtn.addEventListener('click', start);
+  resetBtn.addEventListener('click', reset);
+
+  setTarget();
+  reset();
+</script>
+</body>
+</html>
